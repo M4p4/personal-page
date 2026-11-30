@@ -24,10 +24,6 @@ const NARROW_WIDTH = 520;
 const MAX_PARTICLES = 140;
 const SPARKS_PER_SEC = 90;
 const GAS_PER_SEC = 40;
-const TRAIN_COUNT = 14; // satellites in the background train
-const TRAIN_SPACING = 17;
-const TRAIN_SPEED = 20;
-const TRAIN_SLOPE = 0.035;
 
 // Flight timeline, in seconds from the start of each loop
 const LOOP = 14;
@@ -59,7 +55,6 @@ interface Palette {
   window: string;
   gold: string;
   smoke: string;
-  ice: string;
   kerosene: Flame;
   vacuum: Flame;
 }
@@ -79,7 +74,6 @@ const palette = (theme: Theme): Palette =>
         window: '#7dd3fc', // sky-300
         gold: '#fbbf24', // amber-400
         smoke: '212, 212, 216', // zinc-300
-        ice: '186, 230, 253', // sky-200
         kerosene: {
           core: '255, 255, 255',
           mid: '253, 224, 71', // amber-300
@@ -104,7 +98,6 @@ const palette = (theme: Theme): Palette =>
         window: '#0ea5e9', // sky-500
         gold: '#d97706', // amber-600
         smoke: '161, 161, 170', // zinc-400
-        ice: '14, 165, 233', // sky-500
         kerosene: {
           core: '254, 240, 138', // yellow-200
           mid: '251, 146, 60', // orange-400
@@ -186,7 +179,6 @@ const SpaceScene = () => {
     let stars: Star[] = [];
     let asteroids: Asteroid[] = [];
     const particles: Particle[] = [];
-    let trainX = 0;
 
     const seedAsteroid = (a: Asteroid, fromRight: boolean) => {
       a.r = rand(ASTEROID_MIN_R, ASTEROID_MAX_R);
@@ -225,7 +217,6 @@ const SpaceScene = () => {
         asteroids.push(a);
       }
       particles.length = 0;
-      trainX = w * 0.55;
     };
 
     const resize = () => {
@@ -258,24 +249,6 @@ const SpaceScene = () => {
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, TAU);
         ctx.fill();
-      }
-    };
-
-    // a row of small satellites crossing the sky, glinting in turn
-    const drawTrain = (t: number) => {
-      for (let i = 0; i < TRAIN_COUNT; i++) {
-        const x = trainX + i * TRAIN_SPACING;
-        if (x < -8 || x > w + 8) continue;
-        const y = h * 0.2 + (x - w / 2) * TRAIN_SLOPE;
-        const glint = 0.45 + 0.55 * Math.abs(Math.sin(t * 1.8 + i * 0.7));
-        ctx.strokeStyle = `rgba(${colors.ice}, ${glint})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x - 5, y + 1.5);
-        ctx.lineTo(x + 5, y - 1.5);
-        ctx.stroke();
-        ctx.fillStyle = `rgba(${colors.star}, ${glint})`;
-        ctx.fillRect(x - 1.3, y - 1.3, 2.6, 2.6);
       }
     };
 
@@ -655,12 +628,6 @@ const SpaceScene = () => {
         }
       }
 
-      trainX -= TRAIN_SPEED * dt;
-      if (trainX + TRAIN_COUNT * TRAIN_SPACING < -12) {
-        trainX = w + rand(60, 360);
-      }
-      drawTrain(t);
-
       for (const a of asteroids) {
         a.x -= a.speed * dt;
         a.rot += a.spin * dt;
@@ -677,7 +644,6 @@ const SpaceScene = () => {
     const renderStatic = () => {
       ctx.clearRect(0, 0, w, h);
       drawStars(0);
-      drawTrain(0);
       for (const a of asteroids) drawAsteroid(a);
       drawFlight(STATIC_TIME, 0, 0);
     };
