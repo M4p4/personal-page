@@ -8,87 +8,113 @@ const STAR_LAYERS = [
   { count: 26, speed: 14, size: 1.1, twinkle: 0.7 },
   { count: 12, speed: 26, size: 1.7, twinkle: 1.0 },
 ];
-const ASTEROID_MIN_COUNT = 2;
-const ASTEROID_MAX_COUNT = 5;
-const ASTEROID_PX_PER_ROCK = 220; // one rock per this many px of width
+const ASTEROID_MIN_COUNT = 5;
+const ASTEROID_MAX_COUNT = 12;
+const ASTEROID_PX_PER_ROCK = 90; // one rock per this many px of width
 const ASTEROID_MIN_SPEED = 18;
 const ASTEROID_MAX_SPEED = 46;
-const ASTEROID_MIN_R = 4;
-const ASTEROID_MAX_R = 9;
-const SHIP_X_RATIO = 0.26; // horizontal position of the capsule
-const SHIP_Y_OFFSET = -6; // px above the vertical centre
-const SHIP_BOB_AMP = 5; // px the capsule bobs up/down
-const SHIP_BOB_SPEED = 1.2;
-const SHIP_SWAY = 0.07; // radians the capsule rocks back and forth
-const SHIP_SCALE = 1.7;
-const SHIP_SCALE_NARROW = 1.2; // below NARROW_WIDTH
+const ASTEROID_MIN_R = 7;
+const ASTEROID_MAX_R = 20;
+const SHIP_X_RATIO = 0.3; // where the rocket cruises before separation
+const SHIP_BOB_AMP = 5; // px the rocket bobs up/down
+const SHIP_BOB_SPEED = 1.6;
+const SHIP_SCALE = 1.15;
+const SHIP_SCALE_NARROW = 0.8; // below NARROW_WIDTH
 const NARROW_WIDTH = 520;
-const PLANET_RADIUS_RATIO = 2.4; // planet radius relative to scene width
-const PLANET_RISE = 26; // px of planet visible at the bottom centre
-const TRAIN_COUNT = 14;
+const MAX_PARTICLES = 140;
+const SPARKS_PER_SEC = 90;
+const GAS_PER_SEC = 40;
+const TRAIN_COUNT = 14; // satellites in the background train
 const TRAIN_SPACING = 17;
 const TRAIN_SPEED = 20;
 const TRAIN_SLOPE = 0.035;
-const PUFF_MIN_GAP = 0.8; // seconds between thruster puffs
-const PUFF_MAX_GAP = 2;
-const PUFF_DURATION = 0.16;
-const PUFF_PER_SEC = 160;
-const MAX_PARTICLES = 90;
-const LIGHT_ANGLE = 3.93; // facets facing the upper left are lit
+
+// Flight timeline, in seconds from the start of each loop
+const LOOP = 14;
+const T_ARRIVE = 2; // rocket has flown in from the left
+const T_MECO = 5; // main engine cutoff
+const T_SEPARATE = 5.4; // booster lets go
+const T_IGNITE = 6.2; // second stage lights
+const T_FAIRING = 8; // fairing halves peel off
+const STATIC_TIME = 3; // moment shown when motion is reduced
 
 type Theme = 'dark' | 'light';
-type RGB = [number, number, number];
+
+interface Flame {
+  core: string;
+  mid: string;
+  edge: string;
+}
 
 interface Palette {
+  additive: boolean; // glow by adding light (only reads on a dark ground)
   star: string;
-  rockHi: RGB;
-  rockLo: RGB;
-  rockEdge: string;
+  rockLine: string;
   hull: string;
   hullShade: string;
   edge: string;
   dark: string;
+  darkEdge: string;
   accent: string;
   window: string;
-  ice: string;
+  gold: string;
   smoke: string;
-  planet: string;
-  cell: string;
+  ice: string;
+  kerosene: Flame;
+  vacuum: Flame;
 }
 
 const palette = (theme: Theme): Palette =>
   theme === 'dark'
     ? {
+        additive: true,
         star: '255, 255, 255',
-        rockHi: [120, 120, 130],
-        rockLo: [36, 36, 40],
-        rockEdge: '#52525b', // zinc-600
+        rockLine: '#a1a1aa', // zinc-400
         hull: '#f4f4f5', // zinc-100
         hullShade: 'rgba(24, 24, 27, 0.24)',
         edge: '#a1a1aa', // zinc-400
         dark: '#52525b', // zinc-600
+        darkEdge: '#a1a1aa', // zinc-400
         accent: '#fb923c', // orange-400
         window: '#7dd3fc', // sky-300
-        ice: '186, 230, 253', // sky-200
+        gold: '#fbbf24', // amber-400
         smoke: '212, 212, 216', // zinc-300
-        planet: '#172230',
-        cell: '#1e3a5f',
+        ice: '186, 230, 253', // sky-200
+        kerosene: {
+          core: '255, 255, 255',
+          mid: '253, 224, 71', // amber-300
+          edge: '249, 115, 22', // orange-500
+        },
+        vacuum: {
+          core: '255, 255, 255',
+          mid: '165, 180, 252', // indigo-300
+          edge: '96, 165, 250', // blue-400
+        },
       }
     : {
+        additive: false,
         star: '113, 113, 122', // zinc-500
-        rockHi: [232, 232, 236],
-        rockLo: [150, 150, 160],
-        rockEdge: '#a1a1aa', // zinc-400
+        rockLine: '#52525b', // zinc-600
         hull: '#ffffff',
         hullShade: 'rgba(24, 24, 27, 0.13)',
         edge: '#52525b', // zinc-600
         dark: '#27272a', // zinc-800
+        darkEdge: '#27272a',
         accent: '#ea580c', // orange-600
         window: '#0ea5e9', // sky-500
-        ice: '14, 165, 233', // sky-500
+        gold: '#d97706', // amber-600
         smoke: '161, 161, 170', // zinc-400
-        planet: '#e0f2fe', // sky-100
-        cell: '#1e40af', // blue-800
+        ice: '14, 165, 233', // sky-500
+        kerosene: {
+          core: '254, 240, 138', // yellow-200
+          mid: '251, 146, 60', // orange-400
+          edge: '234, 88, 12', // orange-600
+        },
+        vacuum: {
+          core: '224, 231, 255', // indigo-100
+          mid: '129, 140, 248', // indigo-400
+          edge: '59, 130, 246', // blue-500
+        },
       };
 
 interface Star {
@@ -107,11 +133,11 @@ interface Asteroid {
   speed: number;
   rot: number;
   spin: number;
-  hub: number; // angle of the off-centre point the facets meet at
   verts: number[]; // jagged radius multipliers
 }
 
 interface Particle {
+  kind: 'spark' | 'gas';
   x: number;
   y: number;
   vx: number;
@@ -123,10 +149,9 @@ interface Particle {
 
 const TAU = Math.PI * 2;
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
-const clamp = (v: number, min: number, max: number) =>
-  Math.max(min, Math.min(max, v));
-const mix = (a: RGB, b: RGB, k: number) =>
-  `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(', ')})`;
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const easeOut = (k: number) => 1 - Math.pow(1 - clamp01(k), 3);
 
 const makeAsteroidVerts = () => {
   const n = Math.floor(rand(7, 11));
@@ -161,11 +186,7 @@ const SpaceScene = () => {
     let stars: Star[] = [];
     let asteroids: Asteroid[] = [];
     const particles: Particle[] = [];
-
     let trainX = 0;
-    let puffIn = 0.6; // seconds until the next thruster puff
-    let puffLeft = 0; // seconds left in the current puff
-    let puffSide = 1; // which side of the capsule fires
 
     const seedAsteroid = (a: Asteroid, fromRight: boolean) => {
       a.r = rand(ASTEROID_MIN_R, ASTEROID_MAX_R);
@@ -174,7 +195,6 @@ const SpaceScene = () => {
       a.speed = rand(ASTEROID_MIN_SPEED, ASTEROID_MAX_SPEED) * (a.r / 14);
       a.rot = rand(0, TAU);
       a.spin = rand(-0.6, 0.6);
-      a.hub = rand(0, TAU);
       a.verts = makeAsteroidVerts();
     };
 
@@ -194,7 +214,10 @@ const SpaceScene = () => {
       }
       asteroids = [];
       const count = Math.round(
-        clamp(w / ASTEROID_PX_PER_ROCK, ASTEROID_MIN_COUNT, ASTEROID_MAX_COUNT),
+        Math.max(
+          ASTEROID_MIN_COUNT,
+          Math.min(ASTEROID_MAX_COUNT, w / ASTEROID_PX_PER_ROCK),
+        ),
       );
       for (let i = 0; i < count; i++) {
         const a = {} as Asteroid;
@@ -218,7 +241,16 @@ const SpaceScene = () => {
       build();
     };
 
-    // ── Drawing ───────────────────────────────────────────────────────────
+    const glowOn = () => {
+      ctx.globalCompositeOperation = colors.additive
+        ? 'lighter'
+        : 'source-over';
+    };
+    const glowOff = () => {
+      ctx.globalCompositeOperation = 'source-over';
+    };
+
+    // ── Background ────────────────────────────────────────────────────────
     const drawStars = (t: number) => {
       for (const s of stars) {
         const tw = 0.55 + 0.45 * Math.sin(t * 2 + s.phase) * s.twinkle;
@@ -227,25 +259,6 @@ const SpaceScene = () => {
         ctx.arc(s.x, s.y, s.r, 0, TAU);
         ctx.fill();
       }
-    };
-
-    // the curved edge of a planet along the bottom of the footer
-    const drawPlanet = () => {
-      const radius = w * PLANET_RADIUS_RATIO;
-      const cy = h + radius - PLANET_RISE;
-      ctx.beginPath();
-      ctx.arc(w / 2, cy, radius, 0, TAU);
-      ctx.fillStyle = colors.planet;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(${colors.ice}, 0.7)`;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      // thin atmosphere haze
-      ctx.beginPath();
-      ctx.arc(w / 2, cy, radius + 4, 0, TAU);
-      ctx.strokeStyle = `rgba(${colors.ice}, 0.16)`;
-      ctx.lineWidth = 6;
-      ctx.stroke();
     };
 
     // a row of small satellites crossing the sky, glinting in turn
@@ -266,180 +279,371 @@ const SpaceScene = () => {
       }
     };
 
-    // low-poly rock: flat-shaded facets lit from the upper left
+    // outline-only rock with one crack line
     const drawAsteroid = (a: Asteroid) => {
       const n = a.verts.length;
-      const hx = a.r * 0.18 * Math.cos(a.hub);
-      const hy = a.r * 0.18 * Math.sin(a.hub);
+      const vert = (i: number, k: number): [number, number] => {
+        const ang = (i / n) * TAU;
+        const rr = a.r * a.verts[i] * k;
+        return [Math.cos(ang) * rr, Math.sin(ang) * rr];
+      };
       ctx.save();
       ctx.translate(a.x, a.y);
       ctx.rotate(a.rot);
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 0.7;
-      for (let i = 0; i < n; i++) {
-        const a0 = (i / n) * TAU;
-        const a1 = ((i + 1) / n) * TAU;
-        const r0 = a.verts[i] * a.r;
-        const r1 = a.verts[(i + 1) % n] * a.r;
-        const lit = clamp(
-          0.5 +
-            0.5 * Math.cos(a.rot + (a0 + a1) / 2 - LIGHT_ANGLE) +
-            (a.verts[i] - 0.8) * 0.5,
-          0,
-          1,
-        );
-        const shade = mix(colors.rockLo, colors.rockHi, lit);
-        ctx.fillStyle = shade;
-        ctx.strokeStyle = shade;
-        ctx.beginPath();
-        ctx.moveTo(hx, hy);
-        ctx.lineTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
-        ctx.lineTo(Math.cos(a1) * r1, Math.sin(a1) * r1);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
-        const ang = (i / n) * TAU;
-        const rr = a.r * a.verts[i];
-        if (i === 0) ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
-        else ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+        const [px, py] = vert(i, 1);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.strokeStyle = colors.rockEdge;
-      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = colors.rockLine;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      const [sx, sy] = vert(0, 1);
+      const [ex, ey] = vert(Math.floor(n / 2) + 1, 0.45);
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(a.r * 0.1, -a.r * 0.12);
+      ctx.lineTo(ex, ey);
       ctx.stroke();
       ctx.restore();
     };
 
-    // crew capsule with trunk, nose pointing right
-    const drawShip = (cx: number, cy: number, tilt: number) => {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(tilt);
-      ctx.scale(shipScale, shipScale);
-
-      // trunk
-      ctx.fillStyle = colors.hull;
-      ctx.fillRect(-24, -9.5, 18, 19);
-      ctx.fillStyle = colors.hullShade;
-      ctx.fillRect(-24, 2.4, 18, 7.1);
-      ctx.strokeStyle = colors.edge;
-      ctx.lineWidth = 0.6;
-      ctx.strokeRect(-24, -9.5, 18, 19);
-
-      // solar cells on the upper half of the trunk
-      ctx.fillStyle = colors.cell;
-      ctx.fillRect(-23.4, -9, 16.8, 8.4);
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 0.4;
-      for (let x = -19; x < -7; x += 4.2) {
+    // ── Flames (rocket frame: nose toward +x, exhaust toward -x) ──────────
+    const drawPlume = (
+      x: number,
+      len: number,
+      wid: number,
+      t: number,
+      flame: Flame,
+      alpha: number,
+    ) => {
+      if (len < 1 || alpha <= 0) return;
+      const l = len * (1 + 0.08 * Math.sin(t * 31) + 0.05 * Math.sin(t * 47));
+      const layers: [number, string, number][] = [
+        [1, flame.edge, 0.55],
+        [0.72, flame.mid, 0.8],
+        [0.42, flame.core, 0.95],
+      ];
+      for (const [k, color, a] of layers) {
+        const g = ctx.createLinearGradient(x, 0, x - l * k, 0);
+        g.addColorStop(0, `rgba(${color}, ${a * alpha})`);
+        g.addColorStop(1, `rgba(${color}, 0)`);
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.moveTo(x, -9);
-        ctx.lineTo(x, -0.6);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-
-      // trunk fins
-      ctx.fillStyle = colors.dark;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(-24, side * 9.5);
-        ctx.lineTo(-17, side * 9.5);
-        ctx.lineTo(-25, side * 14.5);
-        ctx.closePath();
+        ctx.moveTo(x, (-wid * k) / 2);
+        ctx.quadraticCurveTo(x - l * k * 0.35, -wid * k * 0.75, x - l * k, 0);
+        ctx.quadraticCurveTo(
+          x - l * k * 0.35,
+          wid * k * 0.75,
+          x,
+          (wid * k) / 2,
+        );
         ctx.fill();
       }
+    };
 
-      // capsule body
-      ctx.beginPath();
-      ctx.moveTo(-6, -9.5);
-      ctx.lineTo(10, -5.2);
-      ctx.quadraticCurveTo(15.5, -4, 15.5, 0);
-      ctx.quadraticCurveTo(15.5, 4, 10, 5.2);
-      ctx.lineTo(-6, 9.5);
-      ctx.closePath();
-      ctx.fillStyle = colors.hull;
-      ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = colors.hullShade;
-      ctx.fillRect(-6, 2.5, 22, 8);
-      ctx.restore();
-      ctx.strokeStyle = colors.edge;
+    const drawShockDiamonds = (
+      x: number,
+      len: number,
+      wid: number,
+      t: number,
+      flame: Flame,
+    ) => {
+      for (let i = 1; i <= 4; i++) {
+        const rr = wid * (0.36 - i * 0.05) * (1 + 0.15 * Math.sin(t * 40 + i));
+        ctx.fillStyle = `rgba(${flame.core}, ${0.75 - i * 0.15})`;
+        ctx.beginPath();
+        ctx.ellipse(x - len * (0.08 + i * 0.13), 0, rr * 1.5, rr, 0, 0, TAU);
+        ctx.fill();
+      }
+    };
+
+    // ── Rocket parts (origin mid-stack, nose at +x) ───────────────────────
+    const drawTube = (x0: number, x1: number, r: number, dark = false) => {
+      ctx.fillStyle = dark ? colors.dark : colors.hull;
+      ctx.fillRect(x0, -r, x1 - x0, 2 * r);
+      if (!dark) {
+        ctx.fillStyle = colors.hullShade;
+        ctx.fillRect(x0, r * 0.25, x1 - x0, r * 0.75);
+      }
+      ctx.strokeStyle = dark ? colors.darkEdge : colors.edge;
       ctx.lineWidth = 0.6;
-      ctx.stroke();
+      ctx.strokeRect(x0, -r, x1 - x0, 2 * r);
+    };
 
-      // heat shield
-      ctx.strokeStyle = colors.dark;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-6, -9.5);
-      ctx.lineTo(-6, 9.5);
-      ctx.stroke();
-
-      // windows
-      ctx.fillStyle = colors.window;
-      ctx.fillRect(0, -5.4, 3.4, 2.6);
-      ctx.fillRect(5.6, -4.2, 2.6, 2.2);
-
-      // thruster pods
+    // first stage with interstage; fins is 0 (stowed) to 1 (deployed)
+    const drawBooster = (fins: number) => {
+      // engine nozzles
       ctx.fillStyle = colors.dark;
-      ctx.beginPath();
-      ctx.arc(2, -7.2, 1, 0, TAU);
-      ctx.arc(2, 7.2, 1, 0, TAU);
-      ctx.fill();
+      for (const y of [-3.2, 0, 3.2]) {
+        ctx.beginPath();
+        ctx.moveTo(-60, y - 1);
+        ctx.lineTo(-63.5, y - 1.7);
+        ctx.lineTo(-63.5, y + 1.7);
+        ctx.lineTo(-60, y + 1);
+        ctx.fill();
+      }
+      drawTube(-60, 10, 5);
+      drawTube(10, 20, 5, true); // interstage
+      ctx.fillStyle = colors.dark;
+      ctx.fillRect(-60, -5, 3.5, 10); // engine section
 
       // hull decal: 1337 :)
       ctx.fillStyle = colors.accent;
-      ctx.font = 'bold 4.6px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.font = 'bold 6px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('1337', -15, 5);
+      ctx.fillText('1337', -22, 0.4);
 
+      // grid fins
+      if (fins > 0) {
+        ctx.fillStyle = colors.dark;
+        ctx.strokeStyle = colors.darkEdge;
+        ctx.lineWidth = 0.5;
+        for (const side of [-1, 1]) {
+          ctx.fillRect(12, side * 5, 4.5, side * 6.5 * fins);
+          ctx.strokeRect(12, side * 5, 4.5, side * 6.5 * fins);
+        }
+      }
+
+      // folded landing legs
+      ctx.strokeStyle = colors.dark;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 2.2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(-50, side * 5.4);
+        ctx.lineTo(-27, side * 7);
+        ctx.stroke();
+      }
+    };
+
+    const drawSecondStage = (showNozzle: boolean) => {
+      if (showNozzle) {
+        ctx.beginPath();
+        ctx.moveTo(20, -2);
+        ctx.lineTo(11, -4.6);
+        ctx.lineTo(11, 4.6);
+        ctx.lineTo(20, 2);
+        ctx.closePath();
+        ctx.fillStyle = colors.dark;
+        ctx.fill();
+        ctx.strokeStyle = colors.darkEdge;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+      drawTube(20, 38, 5);
+    };
+
+    const drawPayload = () => {
+      ctx.fillStyle = colors.gold;
+      ctx.fillRect(39, -3.2, 7, 6.4);
+      ctx.fillStyle = colors.window;
+      ctx.fillRect(41, -6.4, 3, 3);
+      ctx.fillRect(41, 3.4, 3, 3);
+    };
+
+    // side is 1 for the upper half, -1 for the lower half
+    const drawFairingHalf = (side: number) => {
+      ctx.save();
+      ctx.scale(1, side);
+      ctx.beginPath();
+      ctx.moveTo(38, -5);
+      ctx.lineTo(41, -7);
+      ctx.lineTo(50, -7);
+      ctx.quadraticCurveTo(57.5, -6.5, 61, 0);
+      ctx.lineTo(38, 0);
+      ctx.closePath();
+      ctx.fillStyle = colors.hull;
+      ctx.fill();
+      if (side < 0) {
+        ctx.fillStyle = colors.hullShade;
+        ctx.fill();
+      }
+      ctx.strokeStyle = colors.edge;
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
       ctx.restore();
     };
 
-    // short cold-gas burst from one of the thruster pods
-    const emitPuff = (x: number, y: number, side: number, dt: number) => {
-      const n = PUFF_PER_SEC * dt;
+    // ── Particles ─────────────────────────────────────────────────────────
+    const emit = (rate: number, dt: number, make: () => Particle) => {
+      const n = rate * dt;
       const count = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
       for (let i = 0; i < count; i++) {
         if (particles.length >= MAX_PARTICLES) break;
-        const maxLife = rand(0.25, 0.5);
-        particles.push({
-          x,
-          y,
-          vx: rand(-16, 16),
-          vy: side * rand(40, 95),
-          life: maxLife,
-          maxLife,
-          size: 1.2,
-        });
+        particles.push(make());
+      }
+    };
+
+    const makeSpark = (x: number, y: number): Particle => {
+      const maxLife = rand(0.25, 0.6);
+      return {
+        kind: 'spark',
+        x: x + rand(-1, 1),
+        y: y + rand(-2.5, 2.5),
+        vx: rand(-150, -80),
+        vy: rand(-16, 16),
+        life: maxLife,
+        maxLife,
+        size: rand(1.2, 3),
+      };
+    };
+
+    const makeGas = (x: number, y: number): Particle => {
+      const maxLife = rand(0.3, 0.6);
+      return {
+        kind: 'gas',
+        x,
+        y: y + rand(-4, 4),
+        vx: rand(20, 60),
+        vy: rand(-30, 30),
+        life: maxLife,
+        maxLife,
+        size: 1.5,
+      };
+    };
+
+    const stepParticles = (dt: number) => {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.kind === 'gas') p.size += 7 * dt;
       }
     };
 
     const drawParticles = () => {
+      const flame = colors.kerosene;
       for (const p of particles) {
         const f = p.life / p.maxLife; // 1 → 0
-        ctx.fillStyle = `rgba(${colors.smoke}, ${f * 0.55})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, TAU);
+        if (p.kind === 'spark') {
+          glowOn();
+          const color =
+            f > 0.66 ? flame.core : f > 0.33 ? flame.mid : flame.edge;
+          ctx.fillStyle = `rgba(${color}, ${f})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.4 + f * 0.6), 0, TAU);
+        } else {
+          glowOff();
+          ctx.fillStyle = `rgba(${colors.smoke}, ${f * 0.4})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, TAU);
+        }
         ctx.fill();
       }
+      glowOff();
+    };
+
+    // ── Flight ────────────────────────────────────────────────────────────
+    // u is seconds into the loop; dt of 0 draws without emitting particles
+    const drawFlight = (u: number, t: number, dt: number) => {
+      const k = shipScale;
+      const cruiseX = w * SHIP_X_RATIO;
+      const y = h / 2 + Math.sin(t * SHIP_BOB_SPEED) * SHIP_BOB_AMP;
+
+      // Full stack: fly in, cruise, engine cutoff
+      if (u < T_SEPARATE) {
+        const x =
+          u < T_ARRIVE
+            ? lerp(-150 * k, cruiseX, easeOut(u / T_ARRIVE))
+            : cruiseX;
+        const burn = clamp01((T_MECO - u) / 0.15);
+        if (burn > 0 && dt > 0) {
+          emit(SPARKS_PER_SEC, dt, () => makeSpark(x - 64 * k, y));
+        }
+        drawParticles();
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(k, k);
+        glowOn();
+        drawPlume(-63, 78, 9, t, colors.kerosene, burn);
+        if (burn > 0.9) drawShockDiamonds(-63, 78, 9, t, colors.kerosene);
+        glowOff();
+        drawBooster(0);
+        drawSecondStage(false);
+        drawFairingHalf(1);
+        drawFairingHalf(-1);
+        ctx.restore();
+        return;
+      }
+
+      // After separation
+      const sinceSep = u - T_SEPARATE;
+      const sinceIgnite = Math.max(0, u - T_IGNITE);
+      const sinceFairing = Math.max(0, u - T_FAIRING);
+      // acceleration that carries the second stage off the right edge by loop end
+      const accel = (2 * (w * 0.8 + 220)) / Math.pow(LOOP - T_IGNITE, 2);
+      const stageX =
+        cruiseX + sinceSep * 6 + 0.5 * accel * sinceIgnite * sinceIgnite;
+      const boosterX = cruiseX - sinceSep * (26 + sinceSep * 5);
+      const boosterY = y + sinceSep * 5;
+
+      if (sinceSep < 1.4 && dt > 0) {
+        emit(GAS_PER_SEC, dt, () => makeGas(boosterX + 18 * k, boosterY));
+      }
+      drawParticles();
+
+      // booster drifts back and pitches over
+      ctx.save();
+      ctx.translate(boosterX, boosterY);
+      ctx.scale(k, k);
+      ctx.translate(-20, 0);
+      ctx.rotate(-sinceSep * 0.33);
+      ctx.translate(20, 0);
+      drawBooster(clamp01(sinceSep / 1.5));
+      ctx.restore();
+
+      // second stage lights its vacuum engine and pulls away
+      ctx.save();
+      ctx.translate(stageX, y);
+      ctx.scale(k, k);
+      if (sinceIgnite > 0) {
+        const burn = clamp01(sinceIgnite / 0.3);
+        glowOn();
+        drawPlume(11, 95, 30, t, colors.vacuum, 0.5 * burn);
+        drawPlume(11, 40, 8, t, colors.vacuum, burn);
+        glowOff();
+      }
+      drawSecondStage(true);
+      if (sinceFairing > 0) drawPayload();
+      for (const side of [1, -1]) {
+        ctx.save();
+        ctx.translate(
+          (-0.5 * accel * sinceFairing * sinceFairing - 8 * sinceFairing) / k,
+          -side * 14 * sinceFairing,
+        );
+        ctx.translate(50, -side * 3.5);
+        ctx.rotate(-side * 0.7 * sinceFairing);
+        ctx.translate(-50, side * 3.5);
+        drawFairingHalf(side);
+        ctx.restore();
+      }
+      ctx.restore();
     };
 
     // ── Loop ────────────────────────────────────────────────────────────
     let raf = 0;
     let last = performance.now();
     let running = true;
+    let clock = 0; // advances only while the footer is on screen
 
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       const t = now / 1000;
+      clock += dt;
 
       ctx.clearRect(0, 0, w, h);
       drawStars(t);
@@ -450,8 +654,6 @@ const SpaceScene = () => {
           s.y = rand(0, h);
         }
       }
-
-      drawPlanet();
 
       trainX -= TRAIN_SPEED * dt;
       if (trainX + TRAIN_COUNT * TRAIN_SPACING < -12) {
@@ -466,39 +668,8 @@ const SpaceScene = () => {
         drawAsteroid(a);
       }
 
-      const shipX = w * SHIP_X_RATIO;
-      const shipY =
-        h / 2 + SHIP_Y_OFFSET + Math.sin(t * SHIP_BOB_SPEED) * SHIP_BOB_AMP;
-      const tilt = Math.sin(t * 0.7) * SHIP_SWAY;
-
-      puffIn -= dt;
-      if (puffIn <= 0) {
-        puffIn = rand(PUFF_MIN_GAP, PUFF_MAX_GAP);
-        puffLeft = PUFF_DURATION;
-        puffSide = Math.random() < 0.5 ? -1 : 1;
-      }
-      if (puffLeft > 0) {
-        puffLeft -= dt;
-        emitPuff(
-          shipX + 2 * shipScale,
-          shipY + puffSide * 8 * shipScale,
-          puffSide,
-          dt,
-        );
-      }
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life -= dt;
-        if (p.life <= 0) {
-          particles.splice(i, 1);
-          continue;
-        }
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.size += 7 * dt;
-      }
-      drawParticles();
-      drawShip(shipX, shipY, tilt);
+      stepParticles(dt);
+      drawFlight(clock % LOOP, t, dt);
 
       if (running) raf = requestAnimationFrame(frame);
     };
@@ -506,10 +677,9 @@ const SpaceScene = () => {
     const renderStatic = () => {
       ctx.clearRect(0, 0, w, h);
       drawStars(0);
-      drawPlanet();
       drawTrain(0);
       for (const a of asteroids) drawAsteroid(a);
-      drawShip(w * SHIP_X_RATIO, h / 2 + SHIP_Y_OFFSET, 0);
+      drawFlight(STATIC_TIME, 0, 0);
     };
 
     // ── Observers ─────────────────────────────────────────────────────────
